@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>U.S. Manufacturing Exports to the EU by State in 2024 | FREOPP</title>
+<meta name="description" content="Interactive map showing U.S. state-level manufacturing exports to the European Union by sector (2024), illustrating exposure to CS3D compliance costs.">
+<meta property="og:title" content="U.S. Manufacturing Exports to the EU by State">
+<meta property="og:description" content="Interactive map: which states export the most manufactured goods to the EU — and face the greatest CS3D compliance risk?">
+<meta property="og:type" content="article">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', -apple-system, sans-serif; background: #fff; color: #333; -webkit-font-smoothing: antialiased; }
+
+  .container { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+
+  .header { margin-bottom: 18px; }
+  .header h1 { font-size: 20px; font-weight: 800; color: #182655; line-height: 1.25; letter-spacing: -0.3px; }
+  .header .subtitle { font-size: 13px; color: #555; margin-top: 5px; line-height: 1.45; }
+  .header .sources { font-size: 10.5px; color: #999; margin-top: 4px; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tab { padding: 7px 16px; font-size: 12.5px; font-weight: 500; font-family: inherit;
+    border: 2px solid #ddd; border-radius: 5px; background: #fff; color: #666;
+    cursor: pointer; transition: all 0.15s; }
+  .tab:hover { border-color: #bbb; }
+  .tab.active { border-color: #E17C05; background: #fef7ec; color: #182655; font-weight: 700; }
+
+  .map-wrap { position: relative; background: #fafafa; border-radius: 8px; border: 1px solid #e5e5e5; overflow: visible; }
+  .map-wrap svg { display: block; width: 100%; height: auto; }
+  .map-wrap svg path { transition: fill 0.18s, stroke-width 0.1s; }
+  .map-wrap svg path:hover { cursor: pointer; }
+
+  .map-logo-link {
+    position: absolute; bottom: 12px; right: 15px; z-index: 10;
+    display: block; transition: opacity 0.2s ease;
+  }
+  .map-logo-link:hover { opacity: 0.7; }
+  .map-logo { height: 24px; mix-blend-mode: multiply; display: block; }
+
+  .tooltip { position: absolute; pointer-events: none; z-index: 20;
+    background: #182655; color: #fff; padding: 11px 15px; border-radius: 7px;
+    font-size: 12px; line-height: 1.55; white-space: nowrap;
+    box-shadow: 0 4px 24px rgba(24,38,85,0.35);
+    opacity: 0; transition: opacity 0.12s; will-change: left, top; }
+  .tooltip.visible { opacity: 1; }
+  .tooltip.arrow-bottom .arrow { position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 6px solid #182655; }
+  .tooltip.arrow-top .arrow { position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 6px solid #182655; }
+  .tooltip .tt-name { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+  .tooltip .tt-highlight { font-weight: 700; font-size: 13px; padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.2); }
+  .tooltip .tt-rows { color: #c0c8e0; font-size: 11.5px; }
+  .tooltip .tt-total { border-top: 1px solid rgba(255,255,255,0.15); margin-top: 4px; padding-top: 4px; color: #fff; font-weight: 600; font-size: 12px; }
+
+  .legend { position: absolute; bottom: 10px; left: 14px; display: flex; align-items: center; gap: 5px;
+    font-size: 10px; color: #888; background: #fafafa; padding: 5px 10px; border-radius: 4px; }
+  .legend-swatch { width: 22px; height: 9px; border-radius: 2px; border: 1px solid rgba(0,0,0,0.06); }
+
+  .ranking { background: #fff; border-radius: 8px; border: 1px solid #e5e5e5; padding: 14px 18px; margin-top: 14px; overflow-x: auto; }
+  .ranking h3 { font-size: 14px; font-weight: 700; color: #182655; margin-bottom: 10px; }
+  .ranking-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+  .rank-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #f0f0f0; transition: background 0.1s; }
+  .rank-row:hover, .rank-row.highlight { background: #f8f8f8; }
+  .rank-num { font-size: 11px; font-weight: 700; color: #ccc; width: 16px; text-align: right; flex-shrink: 0; }
+  .rank-name { font-size: 12px; font-weight: 600; color: #1a1a1a; width: 100px; flex-shrink: 0; }
+  .rank-bar-bg { flex: 1; height: 12px; background: #f3f3f3; border-radius: 2px; overflow: hidden; min-width: 40px; }
+  .rank-bar { height: 100%; border-radius: 2px; transition: width 0.3s; opacity: 0.8; }
+  .rank-val { font-size: 12px; font-weight: 700; width: 58px; text-align: right; flex-shrink: 0; color: #2d4f8e; }
+  .rank-share { font-size: 10.5px; color: #999; width: 44px; text-align: right; flex-shrink: 0; }
+
+  .methodology { margin-top: 20px; font-size: 11px; color: #666; line-height: 1.5; padding: 14px; background: #f9f9f9; border-radius: 6px; border: 1px solid #eee; }
+  .methodology strong { color: #333; }
+
+  .freopp-credit { margin-top: 16px; padding-top: 12px; border-top: 1px solid #eee;
+    display: flex; align-items: center; justify-content: space-between; font-size: 10px; color: #aaa; }
+  .freopp-credit a { color: #4361A4; text-decoration: none; font-weight: 600; }
+  .freopp-credit a:hover { text-decoration: underline; }
+
+  @media (max-width: 700px) {
+    .container { padding: 16px 10px; }
+    .header h1 { font-size: 18px; }
+    .tabs { gap: 5px; }
+    .tab { padding: 6px 10px; font-size: 11.5px; }
+    .ranking-grid { grid-template-columns: 1fr; }
+    .rank-name { width: 80px; }
+    .rank-bar-bg { min-width: 30px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>U.S. Manufacturing Exports to the EU by State in 2024</h1>
+    <div class="subtitle">The EU's Corporate Sustainability Due Diligence Directive (CS3D) threatens American manufacturing jobs by imposing burdensome compliance costs throughout firms' chain of activities. The map shows which states have the most at stake — measured by the dollar value of manufactured goods each state exported to the EU in 2024. Select a sector tab to see how exposure varies by industry.</div>
+    <div class="sources">Source: U.S. Census Bureau, USA Trade Online, 2024 Annual</div>
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="map-wrap" id="mapWrap">
+    <svg id="map" viewBox="0 0 975 650" style="padding-bottom:36px;"></svg>
+
+    <a href="https://www.freopp.org" target="_blank" class="map-logo-link" aria-label="Visit FREOPP Homepage">
+      <img src="freopp-logo.png" alt="FREOPP Logo" class="map-logo">
+    </a>
+
+    <div class="tooltip" id="tooltip">
+      <div class="tt-name" id="ttName"></div>
+      <div class="tt-highlight" id="ttHighlight"></div>
+      <div class="tt-rows" id="ttRows"></div>
+      <div class="tt-total" id="ttTotal"></div>
+      <div class="arrow"></div>
+    </div>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="ranking">
+    <h3 id="rankTitle"></h3>
+    <div class="ranking-grid" id="rankGrid"></div>
+  </div>
+
+  <div class="methodology">
+    <strong>Methodology:</strong> Export values are 2024 annual totals from the U.S. Census Bureau's International Trade API, measuring shipments from each state to the EU (27 member states). Sectors are grouped from 80 Harmonized System (HS) commodity chapters mapped to their NAICS manufacturing equivalents, covering the full range of NAICS 311–339. Petroleum &amp; Coal is excluded because the relevant HS chapter bundles crude oil — an energy commodity, not a manufactured good — with refined products; U.S. energy exports to the EU are covered separately. The "Chemicals" sector includes pharmaceutical ingredient exports classified under organic chemistry codes (HS 29) rather than finished medicines (HS 30), which explains Indiana's outsized figure. Exports are attributed to the state of the exporting establishment, which may differ from where goods were produced.
+  </div>
+
+  <div class="freopp-credit">
+    <span>Analysis by <a href="https://freopp.org" target="_blank">FREOPP</a></span>
+  </div>
+</div>
+
+<script>
+const NAMES = {
+  "AL":"Alabama","AK":"Alaska","AZ":"Arizona","AR":"Arkansas","CA":"California",
+  "CO":"Colorado","CT":"Connecticut","DE":"Delaware","FL":"Florida","GA":"Georgia",
+  "HI":"Hawaii","ID":"Idaho","IL":"Illinois","IN":"Indiana","IA":"Iowa",
+  "KS":"Kansas","KY":"Kentucky","LA":"Louisiana","ME":"Maine","MD":"Maryland",
+  "MA":"Massachusetts","MI":"Michigan","MN":"Minnesota","MS":"Mississippi","MO":"Missouri",
+  "MT":"Montana","NE":"Nebraska","NV":"Nevada","NH":"New Hampshire","NJ":"New Jersey",
+  "NM":"New Mexico","NY":"New York","NC":"North Carolina","ND":"North Dakota","OH":"Ohio",
+  "OK":"Oklahoma","OR":"Oregon","PA":"Pennsylvania","RI":"Rhode Island","SC":"South Carolina",
+  "SD":"South Dakota","TN":"Tennessee","TX":"Texas","UT":"Utah","VT":"Vermont",
+  "VA":"Virginia","WA":"Washington","WV":"West Virginia","WI":"Wisconsin","WY":"Wyoming"
+};
+
+// Comprehensive manufacturing exports to EU by NAICS-aligned HS chapter group (2024 annual)
+// Source: Census Bureau statehs endpoint, CTY_CODE=0003
+// Petroleum & Coal (HS 27) excluded — HS 27 includes crude oil (NAICS 21) and is covered separately in the energy section
+const ED = {
+  "AK":{"pharma":0,"chemicals":185086,"plastics":59869,"machinery":5124380,"electronics":50689144,"vehicles":977833,"aerospace":17861164,"medical":4789953,"metals":864581,"food_bev":502701838,"textiles":350251,"wood_paper":153821,"minerals":371807286,"other_mfg":1156610,"total":956721816},
+  "AL":{"pharma":13762487,"chemicals":273264035,"plastics":109966114,"machinery":159631325,"electronics":107532263,"vehicles":3748277028,"aerospace":685815813,"medical":47204044,"metals":129760899,"food_bev":4167466,"textiles":51452451,"wood_paper":136603029,"minerals":34157240,"other_mfg":57507578,"total":5559101772},
+  "AR":{"pharma":1336389,"chemicals":78323535,"plastics":117329749,"machinery":63074942,"electronics":51174612,"vehicles":15663675,"aerospace":535361813,"medical":19099191,"metals":15581410,"food_bev":36653908,"textiles":2348583,"wood_paper":50949952,"minerals":2785429,"other_mfg":111846670,"total":1101529858},
+  "AZ":{"pharma":14128526,"chemicals":81087420,"plastics":52701754,"machinery":1383380948,"electronics":1011262690,"vehicles":38903421,"aerospace":1093190423,"medical":1224850247,"metals":104233597,"food_bev":8971208,"textiles":41542099,"wood_paper":10995425,"minerals":337130738,"other_mfg":151997932,"total":5554376428},
+  "CA":{"pharma":2434162477,"chemicals":2401975455,"plastics":577468141,"machinery":5036080057,"electronics":3929495220,"vehicles":700731450,"aerospace":1434481151,"medical":5071956906,"metals":857301732,"food_bev":438099601,"textiles":211389792,"wood_paper":62431722,"minerals":136563722,"other_mfg":385193923,"total":23677331349},
+  "CO":{"pharma":45464481,"chemicals":158228000,"plastics":42805018,"machinery":296866575,"electronics":150518577,"vehicles":36443823,"aerospace":140304666,"medical":310781014,"metals":20263716,"food_bev":10554913,"textiles":9966661,"wood_paper":4354775,"minerals":92342153,"other_mfg":31427990,"total":1350322362},
+  "CT":{"pharma":14467442,"chemicals":138195011,"plastics":120886872,"machinery":1623533160,"electronics":275060393,"vehicles":41961880,"aerospace":2177428986,"medical":315381735,"metals":192751076,"food_bev":13067417,"textiles":22384812,"wood_paper":12626718,"minerals":38599965,"other_mfg":37850622,"total":5024196089},
+  "DE":{"pharma":76978245,"chemicals":97625746,"plastics":147972331,"machinery":85444194,"electronics":34907130,"vehicles":3693503,"aerospace":20270706,"medical":124631728,"metals":10512453,"food_bev":2507845,"textiles":26142439,"wood_paper":2361476,"minerals":1213176,"other_mfg":8028539,"total":642289511},
+  "FL":{"pharma":486953316,"chemicals":393293155,"plastics":304179339,"machinery":1247691875,"electronics":1147600816,"vehicles":360023625,"aerospace":2123859258,"medical":1169329645,"metals":247065580,"food_bev":181255541,"textiles":70237426,"wood_paper":131109954,"minerals":22076635,"other_mfg":340300735,"total":8224976900},
+  "GA":{"pharma":183691588,"chemicals":506931500,"plastics":379188342,"machinery":2164894767,"electronics":1030839507,"vehicles":451684317,"aerospace":3402052189,"medical":874622385,"metals":279900495,"food_bev":37163213,"textiles":89876114,"wood_paper":743780802,"minerals":261143340,"other_mfg":106502679,"total":10512271238},
+  "HI":{"pharma":35151,"chemicals":469548,"plastics":98294,"machinery":2087523,"electronics":1174082,"vehicles":879906,"aerospace":19556939,"medical":1415740,"metals":112542,"food_bev":167804,"textiles":1044032,"wood_paper":14146,"minerals":0,"other_mfg":389465,"total":27445172},
+  "IA":{"pharma":256384130,"chemicals":295871103,"plastics":54738646,"machinery":351134683,"electronics":211652018,"vehicles":356810072,"aerospace":95021156,"medical":157467517,"metals":59576230,"food_bev":60939438,"textiles":16980262,"wood_paper":12569966,"minerals":199375711,"other_mfg":25050028,"total":2153570960},
+  "ID":{"pharma":2429028,"chemicals":83454704,"plastics":1774949,"machinery":32035670,"electronics":23484149,"vehicles":6895118,"aerospace":32610861,"medical":13448486,"metals":5383494,"food_bev":1842952,"textiles":2896517,"wood_paper":1416949,"minerals":1127173,"other_mfg":13395734,"total":222195784},
+  "IL":{"pharma":2852856310,"chemicals":1650901424,"plastics":464564965,"machinery":1763533717,"electronics":1879636434,"vehicles":558999374,"aerospace":375167953,"medical":1266550809,"metals":479174509,"food_bev":359253405,"textiles":45097117,"wood_paper":69866822,"minerals":103793135,"other_mfg":177173887,"total":12046569861},
+  "IN":{"pharma":3554859332,"chemicals":8117423177,"plastics":414009206,"machinery":744979109,"electronics":491124251,"vehicles":445302537,"aerospace":1265031630,"medical":1531318126,"metals":224802102,"food_bev":148325249,"textiles":16592041,"wood_paper":49623859,"minerals":31471553,"other_mfg":53550032,"total":17088412204},
+  "KS":{"pharma":145692204,"chemicals":83842819,"plastics":37186848,"machinery":192323085,"electronics":358348858,"vehicles":23765401,"aerospace":581813408,"medical":116898424,"metals":49859496,"food_bev":113074394,"textiles":4924870,"wood_paper":2320619,"minerals":3833304,"other_mfg":19957243,"total":1733840973},
+  "KY":{"pharma":1952856393,"chemicals":575068541,"plastics":436330616,"machinery":1022702811,"electronics":254995274,"vehicles":112021069,"aerospace":5077831100,"medical":490361084,"metals":313303915,"food_bev":408802141,"textiles":25719501,"wood_paper":108692635,"minerals":54460051,"other_mfg":45915947,"total":10879061078},
+  "LA":{"pharma":1726571,"chemicals":2277783306,"plastics":466690689,"machinery":83392573,"electronics":16544059,"vehicles":8585889,"aerospace":16729480,"medical":11754648,"metals":99041757,"food_bev":475155392,"textiles":79331966,"wood_paper":66599834,"minerals":78580042,"other_mfg":8513243,"total":3690429449},
+  "MA":{"pharma":3162798456,"chemicals":749271082,"plastics":293398058,"machinery":1498287034,"electronics":648068518,"vehicles":35699788,"aerospace":167780683,"medical":2070470113,"metals":198637444,"food_bev":129333127,"textiles":48817930,"wood_paper":47409525,"minerals":105310347,"other_mfg":118454584,"total":9273736689},
+  "MD":{"pharma":456555787,"chemicals":504530530,"plastics":148627800,"machinery":594526957,"electronics":283225856,"vehicles":200074290,"aerospace":2197607217,"medical":221782691,"metals":156248528,"food_bev":9441802,"textiles":30532879,"wood_paper":29698393,"minerals":10841798,"other_mfg":40305703,"total":4884000231},
+  "ME":{"pharma":1424656,"chemicals":47782346,"plastics":23405869,"machinery":38925879,"electronics":24357090,"vehicles":2336430,"aerospace":119158210,"medical":67992953,"metals":15871778,"food_bev":70757718,"textiles":4885270,"wood_paper":87825266,"minerals":701515,"other_mfg":14786658,"total":520211638},
+  "MI":{"pharma":465217950,"chemicals":599054375,"plastics":259677820,"machinery":785273796,"electronics":470767166,"vehicles":1208104823,"aerospace":325282579,"medical":497320570,"metals":310275985,"food_bev":48375399,"textiles":31877522,"wood_paper":44786863,"minerals":548592196,"other_mfg":100064583,"total":5694671627},
+  "MN":{"pharma":92287237,"chemicals":235096233,"plastics":255331047,"machinery":598819388,"electronics":705702248,"vehicles":112995697,"aerospace":162949632,"medical":1447037751,"metals":73944148,"food_bev":36153515,"textiles":22151735,"wood_paper":53493667,"minerals":99457966,"other_mfg":51749132,"total":3947169396},
+  "MO":{"pharma":494577574,"chemicals":727959785,"plastics":86199791,"machinery":260241274,"electronics":71310044,"vehicles":28107668,"aerospace":59234074,"medical":162613717,"metals":43233493,"food_bev":11645355,"textiles":59644014,"wood_paper":59581189,"minerals":109944676,"other_mfg":169991729,"total":2344284383},
+  "MS":{"pharma":22448436,"chemicals":194995280,"plastics":44886039,"machinery":137896667,"electronics":147941281,"vehicles":3936516,"aerospace":9682567,"medical":639375739,"metals":28152201,"food_bev":82643,"textiles":14777369,"wood_paper":148489849,"minerals":3857471,"other_mfg":6772926,"total":1403294984},
+  "MT":{"pharma":91099237,"chemicals":109605910,"plastics":1299297,"machinery":27270584,"electronics":1236098,"vehicles":26244806,"aerospace":33003107,"medical":20815555,"metals":574985,"food_bev":1200101,"textiles":837723,"wood_paper":552320,"minerals":3354289,"other_mfg":14469255,"total":331563267},
+  "NC":{"pharma":4048442584,"chemicals":1166090292,"plastics":346454950,"machinery":663019903,"electronics":354177486,"vehicles":137980040,"aerospace":1085969308,"medical":331931847,"metals":443742658,"food_bev":119391546,"textiles":131878684,"wood_paper":283475533,"minerals":127057761,"other_mfg":155127259,"total":9394739851},
+  "ND":{"pharma":2943667,"chemicals":25426030,"plastics":5877099,"machinery":100618538,"electronics":32358721,"vehicles":51483649,"aerospace":8480121,"medical":6494720,"metals":3549181,"food_bev":2851424,"textiles":10032,"wood_paper":47722,"minerals":18504,"other_mfg":1905446,"total":242064854},
+  "NE":{"pharma":139484491,"chemicals":66493869,"plastics":13859330,"machinery":152913672,"electronics":43338490,"vehicles":16753737,"aerospace":38730525,"medical":166959074,"metals":6943310,"food_bev":108960716,"textiles":11269760,"wood_paper":1032964,"minerals":2855471,"other_mfg":19515978,"total":789111387},
+  "NH":{"pharma":439327622,"chemicals":138421041,"plastics":63112533,"machinery":558412604,"electronics":119331617,"vehicles":4923660,"aerospace":1053469993,"medical":114364242,"metals":27455534,"food_bev":17704831,"textiles":7876509,"wood_paper":47890136,"minerals":17769474,"other_mfg":51706526,"total":2661766322},
+  "NJ":{"pharma":788180027,"chemicals":1653935549,"plastics":277157253,"machinery":971934847,"electronics":463446021,"vehicles":492247534,"aerospace":207361849,"medical":978610006,"metals":263928717,"food_bev":155403198,"textiles":153376486,"wood_paper":74144734,"minerals":71712904,"other_mfg":52108352,"total":6603547477},
+  "NM":{"pharma":4313008,"chemicals":14238063,"plastics":4938467,"machinery":39794827,"electronics":75038165,"vehicles":3972808,"aerospace":60572236,"medical":32131612,"metals":3293214,"food_bev":796209,"textiles":8643638,"wood_paper":298603,"minerals":1938823,"other_mfg":10795557,"total":260765230},
+  "NV":{"pharma":11215739,"chemicals":33182909,"plastics":9148113,"machinery":176397596,"electronics":357207855,"vehicles":15365447,"aerospace":28934614,"medical":87303952,"metals":26887728,"food_bev":6234680,"textiles":29513354,"wood_paper":2931194,"minerals":62574234,"other_mfg":82178324,"total":929075739},
+  "NY":{"pharma":839535938,"chemicals":626592585,"plastics":323183841,"machinery":1356992046,"electronics":1811027965,"vehicles":382680494,"aerospace":399609103,"medical":924336901,"metals":299433134,"food_bev":120306168,"textiles":138996508,"wood_paper":103506824,"minerals":288737657,"other_mfg":178967019,"total":7793906183},
+  "OH":{"pharma":292369379,"chemicals":810383605,"plastics":529944290,"machinery":1161349069,"electronics":523685358,"vehicles":225722005,"aerospace":1009558505,"medical":359900151,"metals":799304147,"food_bev":42116854,"textiles":84621968,"wood_paper":54644170,"minerals":124171706,"other_mfg":81583392,"total":6099354599},
+  "OK":{"pharma":44993444,"chemicals":107967092,"plastics":38034547,"machinery":515232088,"electronics":236676076,"vehicles":8235704,"aerospace":364614504,"medical":125738176,"metals":17081874,"food_bev":3615504,"textiles":2441158,"wood_paper":230869,"minerals":2431193,"other_mfg":12604461,"total":1479896690},
+  "OR":{"pharma":12262585,"chemicals":462542263,"plastics":24604994,"machinery":890772654,"electronics":454997559,"vehicles":24798162,"aerospace":171454929,"medical":503461426,"metals":232012225,"food_bev":14090293,"textiles":9237693,"wood_paper":26392964,"minerals":34646240,"other_mfg":52284064,"total":2913558051},
+  "PA":{"pharma":2195830928,"chemicals":1006067009,"plastics":454022451,"machinery":818200037,"electronics":878251529,"vehicles":349898191,"aerospace":397888510,"medical":1073738882,"metals":1229047498,"food_bev":254221931,"textiles":72061946,"wood_paper":117246990,"minerals":76232925,"other_mfg":183834003,"total":9106542830},
+  "RI":{"pharma":325398354,"chemicals":29613062,"plastics":14880859,"machinery":43542156,"electronics":33168925,"vehicles":6614441,"aerospace":3722850,"medical":55580020,"metals":44860510,"food_bev":25438670,"textiles":8063389,"wood_paper":3170007,"minerals":1734056,"other_mfg":20496239,"total":616283538},
+  "SC":{"pharma":13400675,"chemicals":535553087,"plastics":914386672,"machinery":685975885,"electronics":306565916,"vehicles":5485426547,"aerospace":479645248,"medical":218504586,"metals":127895625,"food_bev":71091415,"textiles":85776473,"wood_paper":154738924,"minerals":59813847,"other_mfg":28627898,"total":9167402798},
+  "SD":{"pharma":1260960,"chemicals":7650393,"plastics":20118600,"machinery":54016611,"electronics":12538103,"vehicles":16543362,"aerospace":1983780,"medical":8468221,"metals":497014,"food_bev":21736943,"textiles":11524917,"wood_paper":1954225,"minerals":3250252,"other_mfg":2930535,"total":164473916},
+  "TN":{"pharma":288874277,"chemicals":485419249,"plastics":443420364,"machinery":1261194081,"electronics":399440619,"vehicles":142340417,"aerospace":164999315,"medical":2355821762,"metals":71765314,"food_bev":597470314,"textiles":248254749,"wood_paper":91735064,"minerals":19250186,"other_mfg":103997681,"total":6673983392},
+  "TX":{"pharma":1885166653,"chemicals":5057179977,"plastics":2768667879,"machinery":3920740765,"electronics":3980902809,"vehicles":617046585,"aerospace":2756421638,"medical":2301853502,"metals":521764107,"food_bev":376519695,"textiles":112707090,"wood_paper":50220732,"minerals":133699111,"other_mfg":220947557,"total":24703838100},
+  "UT":{"pharma":91841852,"chemicals":294275975,"plastics":42471120,"machinery":215647028,"electronics":119812907,"vehicles":31158047,"aerospace":287168121,"medical":788477477,"metals":23270662,"food_bev":105048929,"textiles":12885647,"wood_paper":6214825,"minerals":174123622,"other_mfg":37751480,"total":2230147692},
+  "VA":{"pharma":252652817,"chemicals":254040478,"plastics":417610027,"machinery":526607617,"electronics":272532530,"vehicles":72286308,"aerospace":192745021,"medical":248119694,"metals":116165474,"food_bev":293392177,"textiles":288168095,"wood_paper":260019643,"minerals":66111626,"other_mfg":121334723,"total":3381786230},
+  "VT":{"pharma":1809131,"chemicals":2884455,"plastics":15107839,"machinery":54054338,"electronics":34413917,"vehicles":1788255,"aerospace":18111414,"medical":55961776,"metals":5073057,"food_bev":3438433,"textiles":5838168,"wood_paper":1815044,"minerals":3638159,"other_mfg":49771406,"total":253705392},
+  "WA":{"pharma":200407966,"chemicals":172290978,"plastics":69967196,"machinery":454513956,"electronics":311521793,"vehicles":48705661,"aerospace":3332839672,"medical":538559362,"metals":219319076,"food_bev":228475943,"textiles":13958485,"wood_paper":9744138,"minerals":122587587,"other_mfg":43014229,"total":5765906042},
+  "WI":{"pharma":143015575,"chemicals":428531058,"plastics":238539946,"machinery":1706448207,"electronics":356616430,"vehicles":416699747,"aerospace":305893255,"medical":499104572,"metals":97179447,"food_bev":144811588,"textiles":50794763,"wood_paper":60122643,"minerals":49946970,"other_mfg":73572313,"total":4571276514},
+  "WV":{"pharma":0,"chemicals":129016219,"plastics":285823867,"machinery":57818247,"electronics":22284351,"vehicles":6676904,"aerospace":120412820,"medical":55184417,"metals":85768720,"food_bev":528988,"textiles":574889,"wood_paper":8784914,"minerals":13047633,"other_mfg":131218,"total":786053187},
+  "WY":{"pharma":4350,"chemicals":21192679,"plastics":296013,"machinery":923773,"electronics":726360,"vehicles":926544,"aerospace":1120608,"medical":2385233,"metals":729084,"food_bev":1082172,"textiles":137633,"wood_paper":0,"minerals":45772,"other_mfg":8192568,"total":37762789}
+};
+
+const FIPS = {"01":"AL","02":"AK","04":"AZ","05":"AR","06":"CA","08":"CO","09":"CT","10":"DE","12":"FL","13":"GA","15":"HI","16":"ID","17":"IL","18":"IN","19":"IA","20":"KS","21":"KY","22":"LA","23":"ME","24":"MD","25":"MA","26":"MI","27":"MN","28":"MS","29":"MO","30":"MT","31":"NE","32":"NV","33":"NH","34":"NJ","35":"NM","36":"NY","37":"NC","38":"ND","39":"OH","40":"OK","41":"OR","42":"PA","44":"RI","45":"SC","46":"SD","47":"TN","48":"TX","49":"UT","50":"VT","51":"VA","53":"WA","54":"WV","55":"WI","56":"WY"};
+
+const MAP_COLORS = ["#dce3f0","#9aaece","#5578b0","#2d4f8e","#182655"];
+const BAR_COLOR = "#182655";
+
+const VIEWS = [
+  { key:"total",      label:"All Sectors",              field:"total"      },
+  { key:"pharma",     label:"Pharmaceuticals",          field:"pharma"     },
+  { key:"chemicals",  label:"Chemicals",                field:"chemicals"  },
+  { key:"plastics",   label:"Plastics & Rubber",        field:"plastics"   },
+  { key:"machinery",  label:"Machinery",                field:"machinery"  },
+  { key:"electronics",label:"Electronics",              field:"electronics"},
+  { key:"vehicles",   label:"Motor Vehicles",           field:"vehicles"   },
+  { key:"aerospace",  label:"Aerospace",                field:"aerospace"  },
+  { key:"medical",    label:"Medical Equipment",        field:"medical"    },
+  { key:"metals",     label:"Metals",                   field:"metals"     },
+  { key:"food_bev",   label:"Food & Beverage",          field:"food_bev"   },
+  { key:"textiles",   label:"Textiles & Apparel",       field:"textiles"   },
+  { key:"wood_paper", label:"Wood & Paper",             field:"wood_paper" },
+  { key:"minerals",   label:"Minerals & Glass",         field:"minerals"   },
+  { key:"other_mfg",  label:"Other Manufacturing",      field:"other_mfg"  },
+];
+
+let activeView = 0;
+let geoData = null;
+let hoveredAbbr = null;
+
+const projection = d3.geoAlbersUsa().scale(1100).translate([487, 305]);
+const pathGen = d3.geoPath().projection(projection);
+
+function fmtD(n) {
+  if (!n || n === 0) return "$0";
+  if (n >= 1e9) return "$" + (n / 1e9).toFixed(1) + "B";
+  if (n >= 1e6) return "$" + Math.round(n / 1e6) + "M";
+  if (n >= 1e3) return "$" + Math.round(n / 1e3) + "K";
+  return "$" + n.toLocaleString();
+}
+
+function fmtShare(part, total) {
+  if (!total || total === 0) return "—";
+  return (part / total * 100).toFixed(1) + "%";
+}
+
+function buildTabs() {
+  const el = document.getElementById("tabs");
+  el.innerHTML = "";
+  VIEWS.forEach((v, i) => {
+    const btn = document.createElement("button");
+    btn.className = "tab" + (i === activeView ? " active" : "");
+    btn.textContent = v.label;
+    btn.onclick = () => { activeView = i; buildTabs(); render(); };
+    el.appendChild(btn);
+  });
+}
+
+function render() {
+  if (!geoData) return;
+  const v = VIEWS[activeView];
+  const vals = Object.values(ED).map(d => d[v.field]);
+  const max = Math.max(...vals);
+
+  // Use sqrt scale to compress large outliers (CA, TX)
+  const colorScale = d3.scaleQuantize()
+    .domain([0, Math.sqrt(max)])
+    .range(MAP_COLORS);
+
+  const svg = d3.select("#map");
+  svg.selectAll("*").remove();
+
+  const pathLayer = svg.append("g").attr("class", "path-layer");
+  const labelLayer = svg.append("g").attr("class", "label-layer");
+
+  pathLayer.selectAll("path")
+    .data(geoData.features)
+    .join("path")
+    .attr("d", pathGen)
+    .attr("fill", f => {
+      const abbr = FIPS[String(f.id).padStart(2,"0")];
+      const d = abbr ? ED[abbr] : null;
+      return d ? colorScale(Math.sqrt(d[v.field])) : "#eee";
+    })
+    .attr("stroke", "#fff")
+    .attr("stroke-width", 0.7)
+    .on("mouseenter", function(event, f) {
+      const abbr = FIPS[String(f.id).padStart(2,"0")];
+      if (!abbr || !ED[abbr]) return;
+      hoveredAbbr = abbr;
+      d3.select(this).attr("stroke", "#E17C05").attr("stroke-width", 2.5);
+      showTooltip(event, abbr);
+      highlightRank(abbr);
+    })
+    .on("mousemove", function(event) {
+      if (hoveredAbbr) moveTooltip(event);
+    })
+    .on("mouseleave", function() {
+      hoveredAbbr = null;
+      d3.select(this).attr("stroke", "#fff").attr("stroke-width", 0.7);
+      hideTooltip();
+      highlightRank(null);
+    });
+
+  labelLayer.selectAll("text")
+    .data(geoData.features)
+    .join("text")
+    .attr("x", f => { const c = pathGen.centroid(f); return c && !isNaN(c[0]) ? c[0] : -999; })
+    .attr("y", f => { const c = pathGen.centroid(f); return c && !isNaN(c[1]) ? c[1] : -999; })
+    .attr("text-anchor", "middle")
+    .attr("dominant-baseline", "central")
+    .attr("font-size", 9)
+    .attr("font-weight", 800)
+    .attr("font-family", "Inter, sans-serif")
+    .attr("pointer-events", "none")
+    .attr("fill", "#d0d0d0")
+    .attr("stroke", "rgba(0,0,0,0.4)")
+    .attr("stroke-width", 1.2)
+    .attr("paint-order", "stroke")
+    .text(f => FIPS[String(f.id).padStart(2,"0")] || "");
+
+  // Legend
+  const leg = document.getElementById("legend");
+  leg.innerHTML = '<span>Lower</span>' +
+    MAP_COLORS.map(c => `<div class="legend-swatch" style="background:${c}"></div>`).join("") +
+    `<span>Higher (max: ${fmtD(max)})</span>`;
+
+  // Ranking table
+  const sorted = Object.entries(ED).sort((a, b) => b[1][v.field] - a[1][v.field]);
+  document.getElementById("rankTitle").textContent = `Top 10 States — ${v.label} Exports to EU`;
+  const grid = document.getElementById("rankGrid");
+  grid.innerHTML = "";
+  const rankMax = sorted[0][1][v.field];
+  sorted.slice(0, 10).forEach(([abbr, d], i) => {
+    const val = d[v.field];
+    const barPct = Math.min(val / rankMax * 100, 100);
+    const shareOfTotal = v.field !== "total" ? fmtShare(val, d.total) : "";
+    const row = document.createElement("div");
+    row.className = "rank-row";
+    row.dataset.abbr = abbr;
+    row.innerHTML = `
+      <span class="rank-num">${i+1}</span>
+      <span class="rank-name">${NAMES[abbr] || abbr}</span>
+      <div class="rank-bar-bg"><div class="rank-bar" style="width:${barPct}%;background:${BAR_COLOR}"></div></div>
+      <span class="rank-val">${fmtD(val)}</span>
+      ${shareOfTotal ? `<span class="rank-share">${shareOfTotal} of total</span>` : ""}
+    `;
+    row.addEventListener("mouseenter", () => { hoveredAbbr = abbr; highlightState(abbr); });
+    row.addEventListener("mouseleave", () => { hoveredAbbr = null; highlightState(null); });
+    grid.appendChild(row);
+  });
+}
+
+function highlightState(abbr) {
+  d3.select("#map .path-layer").selectAll("path")
+    .attr("stroke", function(f) {
+      return FIPS[String(f.id).padStart(2,"0")] === abbr ? "#E17C05" : "#fff";
+    })
+    .attr("stroke-width", function(f) {
+      return FIPS[String(f.id).padStart(2,"0")] === abbr ? 2.5 : 0.7;
+    });
+}
+
+function highlightRank(abbr) {
+  document.querySelectorAll(".rank-row").forEach(r => {
+    r.classList.toggle("highlight", r.dataset.abbr === abbr);
+  });
+}
+
+function showTooltip(event, abbr) {
+  const d = ED[abbr];
+  const v = VIEWS[activeView];
+  const val = d[v.field];
+
+  document.getElementById("ttName").textContent = NAMES[abbr] || abbr;
+  document.getElementById("ttHighlight").innerHTML =
+    `<span style="color:#E17C05">${fmtD(val)}</span> — ${v.label}`;
+
+  const rows = [
+    ["Pharmaceuticals",   d.pharma],
+    ["Chemicals",         d.chemicals],
+    ["Plastics & Rubber", d.plastics],
+    ["Machinery",         d.machinery],
+    ["Electronics",       d.electronics],
+    ["Motor Vehicles",    d.vehicles],
+    ["Aerospace",         d.aerospace],
+    ["Medical Equipment", d.medical],
+    ["Metals",            d.metals],
+    ["Food & Beverage",   d.food_bev],
+    ["Textiles & Apparel",d.textiles],
+    ["Wood & Paper",      d.wood_paper],
+    ["Minerals & Glass",  d.minerals],
+    ["Other Mfg.",        d.other_mfg],
+  ].sort((a, b) => b[1] - a[1]);
+  document.getElementById("ttRows").innerHTML =
+    rows.map(([label, val]) => `<div>${label}: ${fmtD(val)}</div>`).join("");
+
+  document.getElementById("ttTotal").textContent = `Total All Sectors: ${fmtD(d.total)}`;
+
+  const tt = document.getElementById("tooltip");
+  tt.classList.add("visible");
+  moveTooltip(event);
+}
+
+function moveTooltip(event) {
+  const wrap = document.getElementById("mapWrap");
+  const rect = wrap.getBoundingClientRect();
+  const tt = document.getElementById("tooltip");
+
+  let cx = event.clientX - rect.left;
+  let cy = event.clientY - rect.top;
+
+  const ttW = tt.offsetWidth;
+  const ttH = tt.offsetHeight;
+  const margin = 10;
+
+  let showBelow = cy - ttH - 14 < 0;
+  let top = showBelow ? cy + 18 : cy - ttH - 14;
+  tt.className = "tooltip visible " + (showBelow ? "arrow-top" : "arrow-bottom");
+
+  let left = cx - ttW / 2;
+  left = Math.max(margin, Math.min(left, rect.width - ttW - margin));
+  top = Math.max(margin, Math.min(top, rect.height - ttH - margin));
+
+  tt.style.left = left + "px";
+  tt.style.top = top + "px";
+}
+
+function hideTooltip() {
+  document.getElementById("tooltip").classList.remove("visible");
+}
+
+function topojsonFeature(topo, obj) {
+  const arcs = topo.arcs;
+  function decodeArc(i) {
+    const arc = arcs[i < 0 ? ~i : i];
+    let x = 0, y = 0, coords = [];
+    for (const [dx, dy] of arc) {
+      x += dx; y += dy;
+      coords.push([x * topo.transform.scale[0] + topo.transform.translate[0], y * topo.transform.scale[1] + topo.transform.translate[1]]);
+    }
+    if (i < 0) coords.reverse();
+    return coords;
+  }
+  function decodeRing(ring) {
+    let c = [];
+    for (const i of ring) { const a = decodeArc(i); c = c.concat(a.slice(c.length ? 1 : 0)); }
+    return c;
+  }
+  return { type: "FeatureCollection", features: obj.geometries.map(g => {
+    if (g.type === "Polygon") return { type: "Feature", id: g.id, properties: {}, geometry: { type: "Polygon", coordinates: g.arcs.map(decodeRing) } };
+    if (g.type === "MultiPolygon") return { type: "Feature", id: g.id, properties: {}, geometry: { type: "MultiPolygon", coordinates: g.arcs.map(p => p.map(decodeRing)) } };
+    return null;
+  }).filter(Boolean) };
+}
+
+document.addEventListener("click", function(e) {
+  if (!e.target.closest("#map path")) {
+    hoveredAbbr = null;
+    hideTooltip();
+    highlightRank(null);
+    highlightState(null);
+  }
+});
+
+fetch("https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json")
+  .then(r => r.json())
+  .then(topo => {
+    geoData = topojsonFeature(topo, topo.objects.states);
+    buildTabs();
+    render();
+  });
+</script>
+</body>
+</html>
