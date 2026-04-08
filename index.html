@@ -39,7 +39,12 @@
     display: block; transition: opacity 0.2s ease;
   }
   .map-logo-link:hover { opacity: 0.7; }
-  .map-logo { height: 24px; mix-blend-mode: multiply; display: block; }
+  .map-logo { height: 24px; max-width: 100%; mix-blend-mode: multiply; display: block; }
+
+  @media (max-width: 480px) {
+    .map-logo { height: 16px; }
+    .map-logo-link { bottom: 8px; right: 10px; }
+  }
 
   .tooltip { position: absolute; pointer-events: none; z-index: 20;
     background: #182655; color: #fff; padding: 11px 15px; border-radius: 7px;
